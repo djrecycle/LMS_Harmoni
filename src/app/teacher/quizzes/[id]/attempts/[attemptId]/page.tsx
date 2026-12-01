@@ -10,6 +10,7 @@ import { Badge, PageHeader, StatCard } from "@/components/ui/misc";
 import { db, schema } from "@/db";
 import { isUuid, getOwnedQuiz } from "@/lib/access";
 import { QUESTION_TYPE_LABELS, formatAnswer, formatAnswerKey } from "@/lib/questions";
+import { shuffleFor } from "@/lib/question-order";
 import { requireTeacher } from "@/lib/session";
 import { formatDateTime, round } from "@/lib/utils";
 import { getT } from "@/i18n/server";
@@ -35,7 +36,7 @@ export default async function StudentAnswer({ params }: { params: Promise<{ id: 
     .limit(1);
   if (!p) notFound();
 
-  const [list, allAttempt] = await Promise.all([
+  const [answers, allAttempt] = await Promise.all([
     db
       .select({ j: S.answer, s: S.question, position: S.quizQuestion.position })
       .from(S.answer)
@@ -45,6 +46,8 @@ export default async function StudentAnswer({ params }: { params: Promise<{ id: 
       .orderBy(asc(S.quizQuestion.position)),
     db.select().from(S.attempt).where(and(eq(S.attempt.quizId, quiz.id), eq(S.attempt.studentId, p.p.studentId))).orderBy(asc(S.attempt.startedAt)),
   ]);
+  // Same numbers as the student saw.
+  const list = quiz.shuffle ? shuffleFor(answers, p.p.id, (r) => r.s.id) : answers;
 
   return (
     <>

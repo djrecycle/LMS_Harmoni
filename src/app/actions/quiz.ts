@@ -79,9 +79,11 @@ export async function saveQuiz(data: unknown, id?: string): Promise<ActionResult
   };
 
   let quizId = id;
+  let shuffle = false;
   if (id) {
     const current = await getOwnedQuiz(teacher.id, id);
     if (!current) return fail(t("Quiz not found."));
+    shuffle = current.shuffle;
     await db.update(S.quiz).set(grade).where(eq(S.quiz.id, current.id));
   } else {
     const [fresh] = await db.insert(S.quiz).values({ teacherId: teacher.id, ...grade }).returning({ id: S.quiz.id });
@@ -95,7 +97,7 @@ export async function saveQuiz(data: unknown, id?: string): Promise<ActionResult
 
   // Send a copy to each extra class.
   for (const classroomId of extraIds) {
-    const [copy] = await db.insert(S.quiz).values({ teacherId: teacher.id, ...grade, classroomId }).returning({ id: S.quiz.id });
+    const [copy] = await db.insert(S.quiz).values({ teacherId: teacher.id, ...grade, shuffle, classroomId }).returning({ id: S.quiz.id });
     if (uniqueQuestion.length) await db.insert(S.quizQuestion).values(uniqueQuestion.map((questionId, position) => ({ quizId: copy.id, questionId, position })));
   }
 

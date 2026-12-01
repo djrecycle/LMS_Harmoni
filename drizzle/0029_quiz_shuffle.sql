@@ -1,0 +1,1 @@
+ALTER TABLE "quiz" ADD COLUMN "shuffle" boolean DEFAULT false NOT NULL;

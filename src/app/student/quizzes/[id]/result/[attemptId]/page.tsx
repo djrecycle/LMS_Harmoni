@@ -10,6 +10,7 @@ import { Badge } from "@/components/ui/misc";
 import { db, schema } from "@/db";
 import { isUuid } from "@/lib/access";
 import { requireStudent } from "@/lib/session";
+import { shuffleFor } from "@/lib/question-order";
 import { QUESTION_TYPE_LABELS, formatAnswer, formatAnswerKey } from "@/lib/questions";
 import { formatDateTime, round } from "@/lib/utils";
 import { getT } from "@/i18n/server";
@@ -35,13 +36,15 @@ export default async function QuizResult({ params }: { params: Promise<{ id: str
     .limit(1);
   if (!p) notFound();
 
-  const list = await db
+  const answers = await db
     .select({ j: S.answer, s: S.question })
     .from(S.answer)
     .innerJoin(S.question, eq(S.question.id, S.answer.questionId))
     .leftJoin(S.quizQuestion, and(eq(S.quizQuestion.questionId, S.question.id), eq(S.quizQuestion.quizId, id)))
     .where(eq(S.answer.attemptId, p.p.id))
     .orderBy(asc(S.quizQuestion.position));
+  // Same numbers as during the attempt.
+  const list = p.k.shuffle ? shuffleFor(answers, p.p.id, (r) => r.s.id) : answers;
 
   const grade = Math.round(p.p.grade);
   const correct = list.filter((d) => d.j.correct === true).length;

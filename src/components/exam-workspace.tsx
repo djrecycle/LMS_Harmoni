@@ -85,7 +85,7 @@ export function ExamWorkspace({
   classrooms: { id: string; name: string }[];
   linked: { id: string; title: string; published: boolean; classroomName: string; attempts: number }[];
   /** Practice runs of this exam (Latihan Ujian). */
-  practices: { id: string; title: string; published: boolean; classroomName: string; attempts: number }[];
+  practices: { id: string; title: string; published: boolean; shuffle: boolean; classroomName: string; attempts: number }[];
   providers: ProviderOption[];
   /** Which AI pictures the teacher can make. */
   imageAi: ImageReady;
@@ -1301,7 +1301,7 @@ function PracticeSection({
   exam: ExamView;
   items: WorkspaceItem[];
   classrooms: { id: string; name: string }[];
-  practices: { id: string; title: string; published: boolean; classroomName: string; attempts: number }[];
+  practices: { id: string; title: string; published: boolean; shuffle: boolean; classroomName: string; attempts: number }[];
   providers: ProviderOption[];
   pick: ProviderPick;
   setPick: (v: ProviderPick) => void;
@@ -1315,6 +1315,7 @@ function PracticeSection({
   const [targets, setTargets] = useState<string[]>([]);
   const [attempts, setAttempts] = useState("3");
   const [feedback, setFeedback] = useState(true);
+  const [shuffle, setShuffle] = useState(true);
   const [catatan, setCatatan] = useState("");
   const [busy, start] = useTransition();
   const filled = items.filter((i) => i.question).length;
@@ -1323,7 +1324,7 @@ function PracticeSection({
 
   function create(published: boolean) {
     start(async () => {
-      const r = await createExamPractice(exam.id, { classroomIds: targets, title, mode, maxAttempts: Number(attempts), instantFeedback: feedback, published, provider: pick, catatan });
+      const r = await createExamPractice(exam.id, { classroomIds: targets, title, mode, maxAttempts: Number(attempts), instantFeedback: feedback, shuffle, published, provider: pick, catatan });
       if (!r.ok || !r.data) return void toast.error(r.error ?? t("Could not save."));
       setTargets([]);
       if (r.data.background) {
@@ -1395,6 +1396,13 @@ function PracticeSection({
             <span className="block text-xs text-muted-foreground">{t("Students see right/wrong and the explanation after each question.")}</span>
           </span>
         </label>
+        <label className="flex cursor-pointer items-start gap-2.5 text-sm sm:col-span-2">
+          <input type="checkbox" className="mt-0.5 size-4 accent-[var(--primary)]" checked={shuffle} onChange={(e) => setShuffle(e.target.checked)} />
+          <span>
+            <b>{t("Shuffle question numbers")}</b>
+            <span className="block text-xs text-muted-foreground">{t("Every student, and every attempt, gets the questions in a different order. The answer choices stay in place.")}</span>
+          </span>
+        </label>
       </div>
       <div className="flex flex-wrap gap-2">
         <Button disabled={blocked} onClick={() => create(true)}>
@@ -1414,6 +1422,7 @@ function PracticeSection({
               <span className="text-muted-foreground">{q.title}</span>
               <Badge tone={q.published ? "success" : "warning"}>{q.published ? t("Published") : t("Draft")}</Badge>
               <Badge>{t("{0} attempts", q.attempts)}</Badge>
+              {q.shuffle && <Badge tone="primary">{t("Shuffled numbers")}</Badge>}
               <span className="ml-auto text-xs font-semibold text-primary">{t("Manage questions")} →</span>
             </Link>
           ))}

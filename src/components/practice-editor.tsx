@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { FileCheck2, ImageIcon, LoaderCircle, Pencil, RefreshCw, ScanSearch, Sparkles, TriangleAlert, X } from "lucide-react";
-import { dismissPracticeError, keepPracticeQuestion, practiceJobStatus, replacePracticeQuestion, rewritePracticeQuestion, startPracticeJob } from "@/app/actions/exam";
+import { dismissPracticeError, keepPracticeQuestion, practiceJobStatus, replacePracticeQuestion, rewritePracticeQuestion, setPracticeShuffle, startPracticeJob } from "@/app/actions/exam";
 import { SoalCard, useNotationDrawing, type BankQuestion, type WorkspaceItem } from "@/components/exam-workspace";
 import { ProviderSelect, providerReady, useProviderPick, type ProviderOption } from "@/components/provider-select";
 import { Button } from "@/components/ui/button";
@@ -31,7 +31,7 @@ export function PracticeEditor({
   providers,
   imageAi,
 }: {
-  quiz: { id: string; title: string };
+  quiz: { id: string; title: string; shuffle: boolean };
   /** The exam, with the AI job running on it (practice jobs use the exam's job slot). */
   exam: { id: string; title: string; job: string | null; jobError: string | null };
   /** Classes that got this practice (they share its questions). */
@@ -49,6 +49,7 @@ export function PracticeEditor({
   const [job, setJob] = useState<string | null>(exam.job);
   const [catatan, setCatatan] = useState("");
   const [withImages, setWithImages] = useState(true);
+  const [shuffle, setShuffle] = useState(quiz.shuffle);
   const [busy, start] = useTransition();
   const items = groups.flatMap((g) => g.items);
   const drawing = useNotationDrawing(
@@ -150,6 +151,30 @@ export function PracticeEditor({
           {t("This practice was sent to {0}. Its questions are shared, so every change here applies to all of them.", classes.join(", "))}
         </Alert>
       )}
+
+      <label className="flex cursor-pointer items-start gap-2.5 rounded-xl border bg-card p-4 text-sm">
+        <input
+          type="checkbox"
+          className="mt-0.5 size-4 accent-[var(--primary)]"
+          checked={shuffle}
+          disabled={busy}
+          onChange={(e) => {
+            const on = e.target.checked;
+            setShuffle(on);
+            start(async () => {
+              const r = await setPracticeShuffle(quiz.id, on);
+              if (r.ok) return void toast.success(r.message);
+              setShuffle(!on);
+              toast.error(r.error ?? t("Could not save."));
+            });
+          }}
+        />
+        <span>
+          <b>{t("Shuffle question numbers")}</b>
+          <span className="block text-xs text-muted-foreground">{t("Every student, and every attempt, gets the questions in a different order. The answer choices stay in place.")}</span>
+          {classes.length > 1 && <span className="block text-xs text-muted-foreground">{t("This setting is for this class only.")}</span>}
+        </span>
+      </label>
 
       {/* Job state */}
       {job && (

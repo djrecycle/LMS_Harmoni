@@ -1,4 +1,4 @@
-/** One class's student list (No, Nama, Username) as a printable .xlsx or PDF. */
+/** One class's student list (No, Nama, Username) as a printable .xlsx or PDF; the PDF can also carry freshly made passwords. */
 import ExcelJS from "exceljs";
 import PDFDocument from "pdfkit";
 
@@ -48,8 +48,18 @@ export async function studentListToExcel(classroomName: string, teacherName: str
 
 const PAGE_OPTS = { size: "A4" as const, margins: { top: 40, bottom: 40, left: 40, right: 40 }, bufferPages: true };
 const FRACTIONS = [0.08, 0.52, 0.4];
+const PASSWORD_FRACTIONS = [0.07, 0.43, 0.27, 0.23];
 
-export function studentListToPdf(classroomName: string, teacherName: string, rows: StudentListRow[]): Promise<Buffer> {
+/**
+ * With `passwords` (right after a reset, the only moment they are readable): a Password column and the time they were made.
+ */
+export function studentListToPdf(
+  classroomName: string,
+  teacherName: string,
+  rows: StudentListRow[],
+  passwords?: { of: (row: StudentListRow) => string; madeAt: string },
+): Promise<Buffer> {
+  const headers = passwords ? [...HEADERS, "Password"] : HEADERS;
   return new Promise((resolve, reject) => {
     const doc = new PDFDocument({ ...PAGE_OPTS, info: { Title: `Daftar Siswa - ${classroomName}` } });
     const chunks: Buffer[] = [];
@@ -59,22 +69,23 @@ export function studentListToPdf(classroomName: string, teacherName: string, row
 
     const left = doc.page.margins.left;
     const usable = doc.page.width - doc.page.margins.left - doc.page.margins.right;
-    const widths = FRACTIONS.map((f) => f * usable);
+    const widths = (passwords ? PASSWORD_FRACTIONS : FRACTIONS).map((f) => f * usable);
 
     function drawRow(cells: string[], opts: { header?: boolean } = {}) {
-      const font = opts.header ? "Helvetica-Bold" : "Helvetica";
+      // Passwords in a fixed-width font, so look-alike characters are easier to tell apart.
+      const fontOf = (i: number) => (opts.header ? "Helvetica-Bold" : i === 3 ? "Courier-Bold" : "Helvetica");
       const size = 10;
-      const h = Math.max(...cells.map((c, i) => doc.font(font).fontSize(size).heightOfString(c, { width: widths[i] - 10 })), 12) + 10;
+      const h = Math.max(...cells.map((c, i) => doc.font(fontOf(i)).fontSize(size).heightOfString(c, { width: widths[i] - 10 })), 12) + 10;
       // Never split a row across pages; repeat the header on each new page.
       if (!opts.header && doc.y + h > doc.page.height - doc.page.margins.bottom) {
         doc.addPage(PAGE_OPTS);
-        drawRow(HEADERS, { header: true });
+        drawRow(headers, { header: true });
       }
       const y = doc.y;
       if (opts.header) doc.rect(left, y, usable, h).fill("#eeeeee");
       let x = left;
       cells.forEach((c, i) => {
-        doc.font(font).fontSize(size).fillColor("#111111").text(c, x + 5, y + 5, { width: widths[i] - 10 });
+        doc.font(fontOf(i)).fontSize(size).fillColor("#111111").text(c, x + 5, y + 5, { width: widths[i] - 10 });
         x += widths[i];
       });
       doc.rect(left, y, usable, h).strokeColor("#cccccc").lineWidth(0.5).stroke();
@@ -90,10 +101,11 @@ export function studentListToPdf(classroomName: string, teacherName: string, row
     doc.font("Helvetica").fontSize(11).text(classroomName, { align: "center" });
     if (teacherName) doc.text(`Guru: ${teacherName}`, { align: "center" });
     doc.text(`Jumlah siswa: ${rows.length}`, { align: "center" });
+    if (passwords) doc.text(`Password dibuat: ${passwords.madeAt}`, { align: "center" });
     doc.moveDown(1);
 
-    drawRow(HEADERS, { header: true });
-    rows.forEach((s, i) => drawRow([String(i + 1), s.name, loginOf(s)]));
+    drawRow(headers, { header: true });
+    rows.forEach((s, i) => drawRow([String(i + 1), s.name, loginOf(s), ...(passwords ? [passwords.of(s)] : [])]));
     doc.end();
   });
 }

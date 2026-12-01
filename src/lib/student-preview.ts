@@ -3,6 +3,7 @@ import { db, schema } from "@/db";
 import { getOwnedQuiz } from "./access";
 import { EXAM_SECTIONS, pointsPerQuestion, readComposition, type ExamSection } from "./exam";
 import { getOwnedExam, listExamItems } from "./exam-store";
+import { shuffleFor } from "./question-order";
 
 /**
  * "Try as a student": the teacher answers a quiz or an exam the way a student sees it. Nothing is saved; answers are
@@ -23,7 +24,9 @@ export async function previewQuestions(teacherId: string, source: PreviewSource)
       .innerJoin(schema.question, eq(schema.question.id, schema.quizQuestion.questionId))
       .where(eq(schema.quizQuestion.quizId, quiz.id))
       .orderBy(asc(schema.quizQuestion.position));
-    return { title: quiz.title, instant: quiz.instantFeedback, durationMinutes: quiz.durationMinutes, rows: list.map((r) => ({ question: r.question, points: r.points ?? r.question.points })) };
+    // A fixed seed: the order must not change between the page and its refreshes.
+    const rows = quiz.shuffle ? shuffleFor(list, quiz.id, (r) => r.question.id) : list;
+    return { title: quiz.title, instant: quiz.instantFeedback, durationMinutes: quiz.durationMinutes, rows: rows.map((r) => ({ question: r.question, points: r.points ?? r.question.points })) };
   }
   const exam = await getOwnedExam(teacherId, source.id);
   if (!exam) return null;

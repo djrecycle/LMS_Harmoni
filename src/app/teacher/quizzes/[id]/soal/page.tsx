@@ -89,7 +89,7 @@ export default async function PracticeQuestionsPage({ params }: { params: Promis
         <ArrowLeft className="size-4" /> {quiz.title}
       </Link>
       <PracticeEditor
-        quiz={{ id: quiz.id, title: quiz.title }}
+        quiz={{ id: quiz.id, title: quiz.title, shuffle: quiz.shuffle }}
         exam={{ id: exam.id, title: exam.title, job: exam.job, jobError: exam.jobError }}
         classes={classes.map((c) => c.name)}
         groups={groups}

@@ -723,6 +723,8 @@ const practiceSchema = z.object({
   mode: z.enum(["copy", "ai"]),
   maxAttempts: z.number().int().min(1).max(20),
   instantFeedback: z.boolean(),
+  /** Every attempt gets the questions in its own random order. */
+  shuffle: z.boolean().default(false),
   published: z.boolean(),
   provider: z.enum(PROVIDER_CHOICES).default("auto"),
   catatan: z.string().trim().max(1500).default(""),
@@ -744,7 +746,7 @@ async function insertPracticeQuizzes(teacherId: string, examId: string, composit
   for (const classroomId of [...new Set(v.classroomIds)]) {
     const [k] = await db
       .insert(S.quiz)
-      .values({ teacherId, classroomId, examId, practice: true, title: v.title, maxAttempts: v.maxAttempts, instantFeedback: v.instantFeedback, published: v.published })
+      .values({ teacherId, classroomId, examId, practice: true, title: v.title, maxAttempts: v.maxAttempts, instantFeedback: v.instantFeedback, shuffle: v.shuffle, published: v.published })
       .returning({ id: S.quiz.id });
     await db.insert(S.quizQuestion).values(rows.map((r, position) => ({ quizId: k.id, questionId: r.questionId, examItemId: r.examItemId, position, points: points[r.section] ?? null })));
   }
@@ -941,6 +943,18 @@ export async function replacePracticeQuestion(quizId: string, questionId: string
   await setPracticeLink(found.exam.id, questionId, { questionId: q.id, kisiChanged: false });
   refreshPractice(quizId);
   return succeed(t("Question replaced in the practice."));
+}
+
+/** Turn shuffled question numbers on or off for this practice (this class only). */
+export async function setPracticeShuffle(quizId: string, shuffle: boolean): Promise<ActionResult> {
+  const t = await getT();
+  const teacher = await requireTeacher();
+  const found = await getOwnedPractice(teacher.id, quizId);
+  if (!found || typeof shuffle !== "boolean") return fail(t("Quiz not found."));
+  await db.update(S.quiz).set({ shuffle }).where(eq(S.quiz.id, found.quiz.id));
+  refreshPractice(quizId);
+  revalidatePath("/teacher/exams", "layout");
+  return succeed(shuffle ? t("Question numbers are now shuffled.") : t("Question numbers now follow the exam order."));
 }
 
 /** Drop the "does not fit" mark from a practice question the teacher keeps. */

@@ -10,6 +10,7 @@ import { db, schema } from "@/db";
 import { isUuid, isStudentInClassroom } from "@/lib/access";
 import { attemptDeadline, finishAttempt } from "@/lib/grading";
 import { requireStudent } from "@/lib/session";
+import { shuffleFor } from "@/lib/question-order";
 import { toStudentQuestion, formatAnswerKey } from "@/lib/questions";
 import { formatDateTime } from "@/lib/utils";
 import { getT } from "@/i18n/server";
@@ -40,7 +41,7 @@ export default async function QuizPage({ params }: { params: Promise<{ id: strin
       await finishAttempt(inProgress.id);
       redirect(`/student/quizzes/${quiz.id}/result/${inProgress.id}`);
     }
-    const [questionRows, answerRows] = await Promise.all([
+    const [orderedRows, answerRows] = await Promise.all([
       db
         .select({ s: S.question })
         .from(S.quizQuestion)
@@ -49,6 +50,7 @@ export default async function QuizPage({ params }: { params: Promise<{ id: strin
         .orderBy(asc(S.quizQuestion.position)),
       db.select().from(S.answer).where(eq(S.answer.attemptId, inProgress.id)),
     ]);
+    const questionRows = quiz.shuffle ? shuffleFor(orderedRows, inProgress.id, (r) => r.s.id) : orderedRows;
     const question = questionRows.map(({ s }) => toStudentQuestion(s)); // the key is not sent along
     const initialState: Record<string, { answer: never; feedback: null | { correct: boolean | null; score: number | null; maxScore: number; answerKey: string | null; explanation: string | null }; saved: boolean }> = {};
     for (const j of answerRows) {

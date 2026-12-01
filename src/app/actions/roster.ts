@@ -13,6 +13,8 @@ import { zodError } from "@/lib/action-result-server";
 import { auth, signupContext } from "@/lib/auth";
 import { generatePassword } from "@/lib/password";
 import { requireTeacher } from "@/lib/session";
+import { studentListToPdf } from "@/lib/student-list-export";
+import { formatDateTime } from "@/lib/utils";
 import { newInviteCode, parseRosterWorkbook, type RosterRow } from "@/lib/roster-upload";
 import { firstNameBase, shortUsername, usernameField } from "@/lib/username";
 import { getT } from "@/i18n/server";
@@ -213,10 +215,10 @@ export type ResetPasswordRow = { studentId: string; name: string; username: stri
 
 /**
  * Gives the chosen students of one class a single new shared password (like a bulk upload does), so the teacher
- * announces it once. Only teacher-created accounts (with a username) are touched; the password is returned once
- * and never stored in plain text.
+ * announces it once. Only teacher-created accounts (with a username) are touched; the password is returned once,
+ * also as a printable PDF (base64) of name, username and password, and never stored in plain text.
  */
-export async function resetClassPasswords(classroomId: string, studentIds: unknown): Promise<ActionResult<{ password: string; students: ResetPasswordRow[] }>> {
+export async function resetClassPasswords(classroomId: string, studentIds: unknown): Promise<ActionResult<{ password: string; students: ResetPasswordRow[]; pdf: string }>> {
   const t = await getT();
   const teacher = await requireTeacher();
   const classroom = await getOwnedClassroom(teacher.id, classroomId);
@@ -234,13 +236,20 @@ export async function resetClassPasswords(classroomId: string, studentIds: unkno
   if (rows.length === 0) return fail(t("Choose at least one student."));
 
   const password = generatePassword();
+  // Before the passwords change: if the PDF fails, nothing was reset.
+  const pdf = await studentListToPdf(
+    classroom.name,
+    teacher.name,
+    rows.map((r) => ({ name: r.name, username: r.username, email: null })),
+    { of: () => password, madeAt: formatDateTime(new Date()) },
+  );
   const hash = await hashPassword(password);
   await db
     .update(S.account)
     .set({ password: hash, updatedAt: new Date() })
     .where(and(inArray(S.account.userId, rows.map((r) => r.studentId)), eq(S.account.providerId, "credential")));
 
-  return succeed(t("{0} passwords reset.", rows.length), { password, students: rows });
+  return succeed(t("{0} passwords reset.", rows.length), { password, students: rows, pdf: pdf.toString("base64") });
 }
 
 /* ------------------------------------------------------------------ */
