@@ -20,9 +20,11 @@ const GOOGLE_ERRORS: Record<string, string> = {
   access_denied: "Google sign-in was cancelled.",
 };
 
-export default async function LoginPage({ searchParams }: { searchParams: Promise<{ password?: string; error?: string }> }) {
+export default async function LoginPage({ searchParams }: { searchParams: Promise<{ password?: string; error?: string; u?: string }> }) {
   const t = await getT();
-  const { password, error } = await searchParams;
+  const { password, error, u } = await searchParams;
+  // `?u=` comes from a teacher's progress PDF: the username is filled in, the student types only the password.
+  const identifier = typeof u === "string" ? u.trim().slice(0, 254) : "";
   return (
     <>
       <h1 className="text-2xl font-extrabold tracking-tight">{t("Welcome back")}</h1>
@@ -37,7 +39,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
           {t(GOOGLE_ERRORS[error] ?? "Google sign-in failed. Try again, or sign in with your email and password.")}
         </Alert>
       )}
-      <LoginForm />
+      <LoginForm identifier={identifier} />
       {isGoogleSignInEnabled() && (
         <>
           <div className="my-4 flex items-center gap-3 text-xs font-semibold text-muted-foreground">

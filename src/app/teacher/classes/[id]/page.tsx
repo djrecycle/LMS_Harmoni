@@ -111,6 +111,15 @@ export default async function DetailClassroom({ params }: { params: Promise<{ id
                     <FileText /> {t("Download PDF")}
                   </a>
                 </Button>
+                <Button asChild size="sm" variant="outline">
+                  <a
+                    href={`/api/roster/${classroom.id}?format=progress`}
+                    download
+                    title={t("Name, lesson progress, quizzes and a sign-in link per student that already holds their username.")}
+                  >
+                    <FileText /> {t("Progress PDF + links")}
+                  </a>
+                </Button>
               </>
             )}
             {stat.member.some((s) => s.username) && <ShortUsernameButton classroomId={classroom.id} className={classroom.name} />}

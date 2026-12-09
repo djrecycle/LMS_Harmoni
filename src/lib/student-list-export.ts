@@ -49,19 +49,23 @@ export async function studentListToExcel(classroomName: string, teacherName: str
 const PAGE_OPTS = { size: "A4" as const, margins: { top: 40, bottom: 40, left: 40, right: 40 }, bufferPages: true };
 const FRACTIONS = [0.08, 0.52, 0.4];
 const PASSWORD_FRACTIONS = [0.07, 0.43, 0.27, 0.23];
+const PROGRESS_FRACTIONS = [0.06, 0.32, 0.12, 0.09, 0.41];
 
-/**
- * With `passwords` (right after a reset, the only moment they are readable): a Password column and the time they were made.
- */
-export function studentListToPdf(
-  classroomName: string,
-  teacherName: string,
-  rows: StudentListRow[],
-  passwords?: { of: (row: StudentListRow) => string; madeAt: string },
-): Promise<Buffer> {
-  const headers = passwords ? [...HEADERS, "Password"] : HEADERS;
+type Cell = string | { text: string; link: string };
+type TableOpts = {
+  title: string;
+  subtitles: string[];
+  headers: string[];
+  fractions: number[];
+  rows: Cell[][];
+  /** Font of a body cell by column (header cells are always bold). */
+  fontOf?: (col: number) => string;
+};
+
+/** A titled A4 table that never splits a row across pages and repeats its header on each page. A `{ text, link }` cell is clickable. */
+function pdfTable(info: string, o: TableOpts): Promise<Buffer> {
   return new Promise((resolve, reject) => {
-    const doc = new PDFDocument({ ...PAGE_OPTS, info: { Title: `Daftar Siswa - ${classroomName}` } });
+    const doc = new PDFDocument({ ...PAGE_OPTS, info: { Title: info } });
     const chunks: Buffer[] = [];
     doc.on("data", (c: Buffer) => chunks.push(c));
     doc.on("end", () => resolve(Buffer.concat(chunks)));
@@ -69,23 +73,24 @@ export function studentListToPdf(
 
     const left = doc.page.margins.left;
     const usable = doc.page.width - doc.page.margins.left - doc.page.margins.right;
-    const widths = (passwords ? PASSWORD_FRACTIONS : FRACTIONS).map((f) => f * usable);
+    const widths = o.fractions.map((f) => f * usable);
+    const textOf = (c: Cell) => (typeof c === "string" ? c : c.text);
 
-    function drawRow(cells: string[], opts: { header?: boolean } = {}) {
-      // Passwords in a fixed-width font, so look-alike characters are easier to tell apart.
-      const fontOf = (i: number) => (opts.header ? "Helvetica-Bold" : i === 3 ? "Courier-Bold" : "Helvetica");
+    function drawRow(cells: Cell[], header = false) {
+      const fontOf = (i: number) => (header ? "Helvetica-Bold" : (o.fontOf?.(i) ?? "Helvetica"));
       const size = 10;
-      const h = Math.max(...cells.map((c, i) => doc.font(fontOf(i)).fontSize(size).heightOfString(c, { width: widths[i] - 10 })), 12) + 10;
-      // Never split a row across pages; repeat the header on each new page.
-      if (!opts.header && doc.y + h > doc.page.height - doc.page.margins.bottom) {
+      const h = Math.max(...cells.map((c, i) => doc.font(fontOf(i)).fontSize(size).heightOfString(textOf(c), { width: widths[i] - 10 })), 12) + 10;
+      if (!header && doc.y + h > doc.page.height - doc.page.margins.bottom) {
         doc.addPage(PAGE_OPTS);
-        drawRow(headers, { header: true });
+        drawRow(o.headers, true);
       }
       const y = doc.y;
-      if (opts.header) doc.rect(left, y, usable, h).fill("#eeeeee");
+      if (header) doc.rect(left, y, usable, h).fill("#eeeeee");
       let x = left;
       cells.forEach((c, i) => {
-        doc.font(fontOf(i)).fontSize(size).fillColor("#111111").text(c, x + 5, y + 5, { width: widths[i] - 10 });
+        doc.font(fontOf(i)).fontSize(size);
+        if (typeof c === "string") doc.fillColor("#111111").text(c, x + 5, y + 5, { width: widths[i] - 10 });
+        else doc.fillColor("#1d4ed8").text(c.text, x + 5, y + 5, { width: widths[i] - 10, link: c.link, underline: true });
         x += widths[i];
       });
       doc.rect(left, y, usable, h).strokeColor("#cccccc").lineWidth(0.5).stroke();
@@ -97,15 +102,75 @@ export function studentListToPdf(
       doc.y = y + h;
     }
 
-    doc.font("Helvetica-Bold").fontSize(16).fillColor("#111111").text("DAFTAR SISWA", { align: "center" });
-    doc.font("Helvetica").fontSize(11).text(classroomName, { align: "center" });
-    if (teacherName) doc.text(`Guru: ${teacherName}`, { align: "center" });
-    doc.text(`Jumlah siswa: ${rows.length}`, { align: "center" });
-    if (passwords) doc.text(`Password dibuat: ${passwords.madeAt}`, { align: "center" });
+    doc.font("Helvetica-Bold").fontSize(16).fillColor("#111111").text(o.title, left, doc.y, { align: "center", width: usable });
+    doc.font("Helvetica").fontSize(11);
+    for (const line of o.subtitles) doc.text(line, { align: "center", width: usable });
     doc.moveDown(1);
 
-    drawRow(headers, { header: true });
-    rows.forEach((s, i) => drawRow([String(i + 1), s.name, loginOf(s), ...(passwords ? [passwords.of(s)] : [])]));
+    drawRow(o.headers, true);
+    o.rows.forEach((r) => drawRow(r));
     doc.end();
+  });
+}
+
+/**
+ * With `passwords` (right after a reset, the only moment they are readable): a Password column and the time they were made.
+ */
+export function studentListToPdf(
+  classroomName: string,
+  teacherName: string,
+  rows: StudentListRow[],
+  passwords?: { of: (row: StudentListRow) => string; madeAt: string },
+): Promise<Buffer> {
+  return pdfTable(`Daftar Siswa - ${classroomName}`, {
+    title: "DAFTAR SISWA",
+    subtitles: [
+      classroomName,
+      ...(teacherName ? [`Guru: ${teacherName}`] : []),
+      `Jumlah siswa: ${rows.length}`,
+      ...(passwords ? [`Password dibuat: ${passwords.madeAt}`] : []),
+    ],
+    headers: passwords ? [...HEADERS, "Password"] : HEADERS,
+    fractions: passwords ? PASSWORD_FRACTIONS : FRACTIONS,
+    // Passwords in a fixed-width font, so look-alike characters are easier to tell apart.
+    fontOf: (i) => (i === 3 ? "Courier-Bold" : "Helvetica"),
+    rows: rows.map((s, i) => [String(i + 1), s.name, loginOf(s), ...(passwords ? [passwords.of(s)] : [])]),
+  });
+}
+
+export type StudentProgressRow = StudentListRow & { progress: number; quizCompleted: number };
+
+/**
+ * Name, lesson progress and quizzes done per student, with a link to the sign-in page that already holds
+ * that student's username (`/login?u=…`), so a printed or shared list takes each student straight to their work.
+ */
+export function studentProgressToPdf(
+  classroomName: string,
+  teacherName: string,
+  rows: StudentProgressRow[],
+  totals: { materials: number; quizzes: number; printedAt: string },
+  loginUrl: (login: string) => string,
+): Promise<Buffer> {
+  return pdfTable(`Progres Siswa - ${classroomName}`, {
+    title: "PROGRES SISWA",
+    subtitles: [
+      classroomName,
+      ...(teacherName ? [`Guru: ${teacherName}`] : []),
+      `Jumlah siswa: ${rows.length} · Materi tayang: ${totals.materials} · Kuis terbit: ${totals.quizzes}`,
+      `Dicetak: ${totals.printedAt}`,
+    ],
+    headers: ["No", "Nama", "Progres materi", "Kuis", "Link mengerjakan"],
+    fractions: PROGRESS_FRACTIONS,
+    rows: rows.map((s, i) => {
+      const login = s.username || s.email;
+      const url = login ? loginUrl(login) : "";
+      return [
+        String(i + 1),
+        s.username ? `${s.name}\n${s.username}` : s.name,
+        `${s.progress}%`,
+        `${s.quizCompleted}/${totals.quizzes}`,
+        url ? { text: url, link: url } : "-",
+      ];
+    }),
   });
 }

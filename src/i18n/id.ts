@@ -1458,6 +1458,8 @@ export const id: Record<string, string> = {
   "Download": "Unduh",
   "This lesson has no text content to download.": "Materi ini belum punya isi teks untuk diunduh.",
   "Download PDF": "Unduh PDF",
+  "Progress PDF + links": "PDF progres + link",
+  "Name, lesson progress, quizzes and a sign-in link per student that already holds their username.": "Nama, progres materi, kuis, dan link masuk per siswa yang sudah berisi username-nya.",
 
   // Ear-training practice (intervals, chords, scales)
   "What is an interval?": "Apa itu interval?",
