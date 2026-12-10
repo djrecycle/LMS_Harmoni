@@ -123,6 +123,8 @@ export async function runOpenAi({ prompt, system, maxTokens = 16000, json = fals
         model: t.model,
         messages: [...(system ? [{ role: "system", content: system }] : []), { role: "user", content: prompt }],
         temperature: 0.7,
+        // The answer is read as one JSON body. Some routers (9Router) stream unless told not to.
+        stream: false,
         ...(opts.maxTokens ? { max_tokens: opts.maxTokens } : {}),
         ...(opts.json ? { response_format: { type: "json_object" } } : {}),
       }),
